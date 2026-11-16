@@ -410,23 +410,23 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   const c = (p.category ?? '').toLowerCase();
   const name = p.name;
   if (c.includes('lend') || c.includes('cdp') || c.includes('collateral'))
-    return `Supply $${capital} of USDC to ${name} on ${chain} and keep the position open.`;
+    return `Lend $${capital} of USDC into ${name} on ${chain} and leave the position open.`;
   if (c.includes('dex') || c.includes('leveraged farm'))
-    return `Provide $${capital} of liquidity to ${name}'s main pool on ${chain} and keep the position open.`;
+    return `Add $${capital} of liquidity to ${name}'s main pool on ${chain} and leave the position open.`;
   if (c.includes('yield aggregator'))
-    return `Deposit $${capital} of USDC into ${name}'s top vault on ${chain} and keep the shares.`;
+    return `Put $${capital} of USDC into ${name}'s top vault on ${chain} and hold the shares.`;
   if (c.includes('yield'))
-    return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position earning.`;
+    return `Put $${capital} of USDC into ${name} on ${chain} and leave it earning.`;
   if (c.includes('bridge'))
-    return `Bridge $${capital} of USDC to ${chain} through ${name} and use the bridged funds in its app.`;
+    return `Move $${capital} of USDC to ${chain} through ${name} and use the bridged funds in its app.`;
   if (c.includes('staking') || c.includes('restak'))
-    return `Stake $${capital} of the chain's staking asset through ${name} and keep the receipt.`;
+    return `Stake $${capital} of the chain's staking asset through ${name} and hold the receipt.`;
   if (c.includes('perpetual') || c.includes('derivative') || c.includes('basis'))
-    return `Deposit $${capital} of USDC as margin on ${name} and open one small hedge.`;
+    return `Fund $${capital} of USDC as margin on ${name} and open a single small hedge.`;
   if (c.includes('prediction'))
-    return `Fund $${capital} and place one market position on ${name}.`;
+    return `Fund $${capital} and take one market position on ${name}.`;
   if (c.includes('curator') || c.includes('allocator'))
-    return `Deposit $${capital} into a ${name} vault on ${chain} and keep the shares.`;
+    return `Put $${capital} into a ${name} vault on ${chain} and hold the shares.`;
   if (c.includes('stable'))
     return `Mint or deposit $${capital} of the stable asset through ${name} on ${chain}.`;
   if (c.includes('rwa'))
@@ -436,10 +436,10 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
   if (c.includes('payment'))
     return `Move $${capital} through ${name} on ${chain} and keep the receipt.`;
   if (c.includes('chain'))
-    return `Bridge $${capital} of USDC to ${name}'s chain and use one of its apps.`;
+    return `Bridge $${capital} of USDC to ${name}'s chain and try one of its apps.`;
   if (c.includes('governance'))
-    return `Deposit $${capital} and vote once through ${name} on ${chain}.`;
-  return `Deposit $${capital} of USDC into ${name} on ${chain} and keep the position open.`;
+    return `Deposit $${capital} and cast one vote through ${name} on ${chain}.`;
+  return `Put $${capital} of USDC into ${name} on ${chain} and leave the position open.`;
 }
 
 /**
@@ -453,7 +453,7 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
   const action = actionFor(p, capital, chain);
   return [
     {
-      text: `Use a fresh wallet that holds only the funds you plan to farm, and keep its seed phrase offline.`,
+      text: `Start from a new wallet that holds only the money you mean to farm, and store its seed phrase offline where no app can read it.`,
       cost: 'under $3 of gas for the first transaction',
       time: '5 minutes',
     },
@@ -463,22 +463,22 @@ export function farmSteps(p: SnapshotProtocol, age: number | null): FarmStep[] {
       time: '15 minutes to set up',
     },
     {
-      text: `Make one qualifying action each week, such as a deposit, a borrow, a swap or a vote.`,
+      text: `Do one qualifying action every week — a deposit, a borrow, a swap or a vote — so the wallet stays active.`,
       cost: 'about $2 of gas a week',
       time: '10 minutes a week',
     },
     {
-      text: `Hold the position for at least ${hold} days so the activity is counted in more than one snapshot.`,
+      text: `Keep the position open for at least ${hold} days, so more than one snapshot catches the activity.`,
       cost: `the $${capital} stays in the position`,
       time: `${hold} days`,
     },
     {
-      text: `Before you withdraw, open the protocol's own points or rewards page and claim only from the link it publishes.`,
-      cost: 'no fee to check, and never pay to claim',
+      text: `When you are ready to leave, open the protocol's own points or rewards page and claim only through the link it publishes.`,
+      cost: 'free to check, and never pay to claim',
       time: '10 minutes',
     },
     {
-      text: `Write the wallet, the dates and every transaction in a farm log so you can repeat the position or unwind it.`,
+      text: `Log the wallet, the dates and every transaction, so you can repeat the position or unwind it later.`,
       cost: 'nothing but the log',
       time: '5 minutes',
     },
@@ -545,6 +545,39 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
   return { board, radar };
 }
 
+/** Read one protocol entry out of a raw value, refusing anything that lacks a slug, a name or a TVL. */
+function protocolFrom(v: unknown, i: number): SnapshotProtocol {
+  if (typeof v !== 'object' || v === null || Array.isArray(v))
+    throw new SnapshotError(`snapshot.json's protocol ${i} is not an object`);
+  const p = v as Record<string, unknown>;
+  if (
+    typeof p.slug !== 'string' ||
+    typeof p.name !== 'string' ||
+    typeof p.tvl_usd !== 'number' ||
+    !Number.isFinite(p.tvl_usd)
+  ) {
+    throw new SnapshotError(`snapshot.json's protocol ${i} lacks a slug, a name or a TVL`);
+  }
+  const optionalNumber = (key: string): number | null =>
+    typeof p[key] === 'number' && Number.isFinite(p[key] as number) ? (p[key] as number) : null;
+  const optionalString = (key: string): string | null =>
+    typeof p[key] === 'string' ? (p[key] as string) : null;
+  return {
+    slug: p.slug,
+    name: p.name,
+    category: optionalString('category'),
+    chains: Array.isArray(p.chains)
+      ? p.chains.filter((c): c is string => typeof c === 'string')
+      : [],
+    tvl_usd: p.tvl_usd,
+    change_7d: optionalNumber('change_7d'),
+    mcap_usd: optionalNumber('mcap_usd'),
+    listed_at: optionalString('listed_at'),
+    gecko_id: optionalString('gecko_id'),
+    symbol: optionalString('symbol'),
+  };
+}
+
 /** The snapshot out of a file's text, refused unless it is the shape the model scores. */
 export function parseSnapshot(text: string): Snapshot {
   let raw: unknown;
@@ -564,40 +597,11 @@ export function parseSnapshot(text: string): Snapshot {
   if (!Array.isArray(o.protocols)) throw new SnapshotError('snapshot.json has no protocols array');
   if (!Array.isArray(o.watchlist) || o.watchlist.some((s) => typeof s !== 'string'))
     throw new SnapshotError('snapshot.json has no watchlist of slugs');
-  const protocols = o.protocols.map((v, i) => {
-    if (typeof v !== 'object' || v === null || Array.isArray(v))
-      throw new SnapshotError(`snapshot.json's protocol ${i} is not an object`);
-    const p = v as Record<string, unknown>;
-    if (
-      typeof p.slug !== 'string' ||
-      typeof p.name !== 'string' ||
-      typeof p.tvl_usd !== 'number' ||
-      !Number.isFinite(p.tvl_usd)
-    ) {
-      throw new SnapshotError(`snapshot.json's protocol ${i} lacks a slug, a name or a TVL`);
-    }
-    return {
-      slug: p.slug,
-      name: p.name,
-      category: typeof p.category === 'string' ? p.category : null,
-      chains: Array.isArray(p.chains)
-        ? p.chains.filter((c): c is string => typeof c === 'string')
-        : [],
-      tvl_usd: p.tvl_usd,
-      change_7d:
-        typeof p.change_7d === 'number' && Number.isFinite(p.change_7d) ? p.change_7d : null,
-      mcap_usd:
-        typeof p.mcap_usd === 'number' && Number.isFinite(p.mcap_usd) ? p.mcap_usd : null,
-      listed_at: typeof p.listed_at === 'string' ? p.listed_at : null,
-      gecko_id: typeof p.gecko_id === 'string' ? p.gecko_id : null,
-      symbol: typeof p.symbol === 'string' ? p.symbol : null,
-    };
-  });
   return {
     as_of: o.as_of,
     source: o.source,
     floor_usd: o.floor_usd,
-    protocols,
+    protocols: o.protocols.map((v, i) => protocolFrom(v, i)),
     watchlist: o.watchlist as string[],
   };
 }
